@@ -26,6 +26,8 @@ class AppEvent extends Model implements AppEventInterface
         'user_id',
         'event_type',
         'event_data',
+        'device_info',
+        'level',
     ];
 
     /**

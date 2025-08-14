@@ -19,6 +19,7 @@ class EventService implements EventServiceInterface
             'event_type' => $request->event_type,
             'event_data' => $request->event_data,
             'device_info' => $request->device_info,
+            'level' => $request->level??'',
         ]);
     }
 }
