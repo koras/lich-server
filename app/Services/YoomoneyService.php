@@ -9,6 +9,7 @@ use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Exception\GuzzleException;
 use YooKassa\Common\Exceptions\ApiException;
 use YooKassa\Common\Exceptions\BadApiRequestException;
+use App\Contracts\Models\PaymentInterface;
 use YooKassa\Common\Exceptions\ForbiddenException;
 use YooKassa\Common\Exceptions\InternalServerError;
 use YooKassa\Common\Exceptions\NotFoundException;
@@ -33,7 +34,7 @@ class YoomoneyService implements YoomoneyServiceInterface
      * https://git.yoomoney.ru/projects/SDK/repos/yookassa-android-sdk/browse
      * @param Client $client
      */
-    public function __construct()
+    public function __construct(private readonly PaymentInterface $payment)
     {
         $this->shopId = config('yookassa.shop_id');
         $this->secretKey = config('yookassa.secret_key');
@@ -54,6 +55,8 @@ class YoomoneyService implements YoomoneyServiceInterface
 //        ]);
     }
 
+
+
     public function payment($params)
     {
         if (empty($params['token'])) {
@@ -67,16 +70,8 @@ class YoomoneyService implements YoomoneyServiceInterface
                 'currency' => 'RUB',
             ],
             'payment_token' => $params['token'],
-            //    'payment_token' => Random::str(36),
             'confirmation' => [
-                // https://yookassa.ru/developers/payment-acceptance/getting-started/payment-process
-                //https://yookassa.ru/developers/payment-acceptance/getting-started/payment-methods
-           //     'type' => 'redirect',
-               // 'type' => 'embedded',
                 'type' => 'redirect',
-                //   'type' =>  'external',
-         //       'locale' => 'ru_RU',
-            //    'return_url' => $this->urlCallback,
                 'return_url' => 'yourapp://payment-return',
             ],
             'capture' => true,
@@ -88,6 +83,7 @@ class YoomoneyService implements YoomoneyServiceInterface
         ];
         try {
             $response = $this->client->createPayment($paymentData, $idempotenceKey);
+            $this->savePayment($response, $paymentData);
             Log::debug('YooKassa full response', [
                 'response' => $response->jsonSerialize(),
                 'payment_status' => $response->getStatus(),
@@ -153,7 +149,26 @@ class YoomoneyService implements YoomoneyServiceInterface
         }
 
     }
+    /**
+     * Сохраняет данные платежа в базу
+     */
+    private function savePayment($response, array $paymentData): PaymentInterface
+    {
+        try {
+            $responseArray = $response->jsonSerialize();
 
+            return $this->payment-> createFromYooKassaResponse($responseArray, $paymentData);
+
+        } catch (\Exception $e) {
+            Log::error('Failed to save payment: ' . $e->getMessage(), [
+                'response_id' => $response->getId() ?? 'unknown',
+                'exception' => $e
+            ]);
+
+            // Продолжаем выполнение, даже если не удалось сохранить в базу
+            throw new \RuntimeException('Ошибка сохранения платежа: ' . $e->getMessage());
+        }
+    }
     // Обработка возврата пользователя после оплаты
     public function callback(Request $request)
     {

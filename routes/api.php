@@ -12,13 +12,13 @@ Route::group(['prefix' => 'yoomoney'], function () {
 
 
 
-
+    Route::post('webhook', [YoomoneyController::class, 'handleWebhook']);
 
     Route::any('payments/callback', [YoomoneyController::class, 'paymentsCallback'])->name('payment.callback');
 
-    Route::post('/process-payment', [YoomoneyController::class, 'processPayment'])->name('payment.process');
+    Route::post('process-payment', [YoomoneyController::class, 'processPayment'])->name('payment.process');
 
-    Route::get('/process-payment', [YoomoneyController::class, 'processPaymentGet']);
+    Route::get('process-payment', [YoomoneyController::class, 'processPaymentGet']);
 
     Route::get('payment', [YoomoneyController::class, 'payment']);
     Route::get('payment/info/{paymentId}', [YoomoneyController::class, 'getPaymentInfo']);

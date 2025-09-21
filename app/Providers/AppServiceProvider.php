@@ -10,6 +10,7 @@ use App\Contracts\Services\EventServiceInterface;
 use App\Services\YoomoneyService;
 use App\Models\Feedback;
 use App\Models\AppEvent;
+use App\Models\Payment;
 
 
 
@@ -18,6 +19,7 @@ use App\Services\EventService;
 
 use App\Contracts\Models\FeedbackInterface;
 use App\Contracts\Models\AppEventInterface;
+use App\Contracts\Models\PaymentInterface;
 
 
 class AppServiceProvider extends ServiceProvider
@@ -28,6 +30,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
 
+        $this->app->bind( PaymentInterface::class, Payment::class);
         $this->app->bind( AppEventInterface::class, AppEvent::class);
         $this->app->bind( EventServiceInterface::class, EventService::class);
 

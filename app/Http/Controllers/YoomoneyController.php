@@ -41,9 +41,15 @@ class YoomoneyController extends Controller
         return $this->yoomoneyService->payment($validated);
     }
 
+
+
     public function getPaymentInfo(int $paymentId)
     {
         return $this->yoomoneyService->getPaymentInfo($paymentId);
+    }
+    public function handleWebhook(Request $request)
+    {
+        return $this->yoomoneyService->handleWebhook($request);
     }
 
     public function paymentsCallback(Request $request)
