@@ -92,30 +92,23 @@ class YoomoneyService implements YoomoneyServiceInterface
 
             $status = $response->getStatus();
 
-
-            if ($status === 'succeeded') {
-                return [
-                    'status'     => 'success',
-                    'payment_id' => $response->getId(),
-                ];
-            }
-
+            $responseData = [
+                'status' => $status,
+                'payment_id' => $response->getId(),
+            ];
 
             if ($status === 'pending') {
                 $confirmation = $response->getConfirmation();
                 if (!$confirmation || !$confirmation->getConfirmationUrl()) {
                     throw new \RuntimeException('Платеж ожидает подтверждения, но confirmation_url отсутствует');
                 }
-                return [
-                    'status'           => 'pending',
-                    'confirmation_url' => $confirmation->getConfirmationUrl(),
-                    'payment_id'       => $response->getId(),
-                ];
+                $responseData['confirmation_url'] = $confirmation->getConfirmationUrl();
             }
 
+            // Возвращаем структуру, которую ожидает фронтенд
             return [
-                'status'         => $status,
-                'payment_id'     => $response->getId(),
+                'success' => true,
+                'data' => $responseData
             ];
 
 
