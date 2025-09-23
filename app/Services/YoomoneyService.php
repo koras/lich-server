@@ -166,6 +166,8 @@ class YoomoneyService implements YoomoneyServiceInterface
 
     public function paymentStatus(array $params = []): array
     {
+        Log::info('paymentStatus');
+        Log::info('-------------------------------------------------------------------------------------------------------------------------');
         $paymentId = $params['payment_id'] ?? $params['paymentId'] ?? null;
         Log::info('paymentStatus',$params );
         if (!$paymentId) {
