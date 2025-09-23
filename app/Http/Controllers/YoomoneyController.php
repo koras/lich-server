@@ -21,10 +21,25 @@ class YoomoneyController extends Controller
 
     public function processPaymentGet(Request $request)
     {
-
-
-
         return [$request->all()];
+    }
+
+
+    public function paymentStatus(Request $request)
+    {
+        // ожидаем ?payment_id=xxx
+        $paymentId = $request->query('payment_id');
+
+        if (!$paymentId) {
+            return response()->json([
+                'success' => false,
+                'error'   => 'payment_id_required',
+            ], 422);
+        }
+
+        $result = $this->yoomoneyService->paymentStatus(['payment_id' => $paymentId]);
+
+        return response()->json($result, $result['success'] ? 200 : 400);
     }
 
     public function processPayment(Request $request)

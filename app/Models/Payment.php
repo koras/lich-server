@@ -71,4 +71,21 @@ class Payment  extends Model implements PaymentInterface
             'test_mode' => $response['test'] ?? false
         ]);
     }
+
+    public static function updateFromYooKassaResponse(array $response): int
+    {
+        $paymentMethod = $response['payment_method'] ?? [];
+        $cardInfo = $paymentMethod['card'] ?? [];
+
+        return self::where('response_id', $response['id'] ?? null)->update([
+            'payment_status' => $response['status'] ?? 'unknown',
+            'income_amount'  => $response['income_amount']['value'] ?? null,
+            'amount'         => $response['amount']['value'] ?? null,
+            'currency'       => $response['amount']['currency'] ?? 'RUB',
+            'payment_method' => $paymentMethod['type'] ?? null,
+            'first6'         => $cardInfo['first6'] ?? null,
+            'last4'          => $cardInfo['last4'] ?? null,
+            'test_mode'      => $response['test'] ?? false,
+        ]);
+    }
 }

@@ -162,6 +162,58 @@ class YoomoneyService implements YoomoneyServiceInterface
         }
 
     }
+
+
+    public function paymentStatus(array $params = []): array
+    {
+        $paymentId = $params['payment_id'] ?? null;
+        if (!$paymentId) {
+            return ['success' => false, 'error' => 'payment_id_required'];
+        }
+
+        try {
+            $payment = $this->client->getPaymentInfo($paymentId); // метод SDK
+            $data    = $payment->jsonSerialize();
+            $status  = $payment->getStatus();
+
+            // необязательно, но удобно: обновим запись в БД, если есть
+            try {
+                if (method_exists($this->payment, 'where')) {
+                    $this->payment->where('response_id', $paymentId)->update([
+                        'payment_status' => $status,
+                        'income_amount'  => $data['income_amount']['value'] ?? null,
+                        'amount'         => $data['amount']['value'] ?? null,
+                        'currency'       => $data['amount']['currency'] ?? 'RUB',
+                        'payment_method' => $data['payment_method']['type'] ?? null,
+                        'first6'         => $data['payment_method']['card']['first6'] ?? null,
+                        'last4'          => $data['payment_method']['card']['last4'] ?? null,
+                        'test_mode'      => $data['test'] ?? false,
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Failed to update payment row', ['payment_id' => $paymentId, 'e' => $e->getMessage()]);
+            }
+
+            // минимальный ответ для твоего Flutter-поллинга
+            return [
+                'success'    => true,
+                'payment_id' => $paymentId,
+                'status'     => $status, // pending | waiting_for_capture | succeeded | canceled
+            ];
+
+        } catch (NotFoundException $e) {
+            return ['success' => false, 'error' => 'payment_not_found'];
+        } catch (UnauthorizedException $e) {
+            return ['success' => false, 'error' => 'unauthorized'];
+        } catch (TooManyRequestsException $e) {
+            return ['success' => false, 'error' => 'rate_limited'];
+        } catch (ApiException|\Throwable $e) {
+            Log::error('paymentStatus error: '.$e->getMessage(), ['payment_id' => $paymentId]);
+            return ['success' => false, 'error' => 'internal_error'];
+        }
+    }
+
+
     /**
      * Сохраняет данные платежа в базу
      */
