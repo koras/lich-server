@@ -9,8 +9,9 @@ Route::group(['prefix' => 'yoomoney'], function () {
 
     Route::get('redirect', [YoomoneyController::class, 'redirect']);
     Route::get('notification', [YoomoneyController::class, 'notification']);
-    Route::get('payment-status', [YoomoneyController::class, 'paymentStatus'])->name('yoomoney.payment-status');
 
+    Route::match(['GET', 'POST'], 'payment-status', [YoomoneyController::class, 'paymentStatus'])
+        ->name('yoomoney.payment-status');
 
 
     Route::post('webhook', [YoomoneyController::class, 'handleWebhook']);
