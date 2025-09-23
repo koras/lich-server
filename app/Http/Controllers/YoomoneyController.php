@@ -27,8 +27,14 @@ class YoomoneyController extends Controller
 
     public function paymentStatus(Request $request)
     {
-        // ожидаем ?payment_id=xxx
-        $paymentId = $request->query('payment_id');
+        Log::info('payment-status hit', [
+            'full_url' => $request->fullUrl(),
+            'query'    => $request->query(),
+            'input'    => $request->all(),
+        ]);
+
+        // читаем из query И из input на всякий случай
+        $paymentId = $request->get('payment_id') ?? $request->query('payment_id');
 
         if (!$paymentId) {
             return response()->json([
@@ -38,6 +44,8 @@ class YoomoneyController extends Controller
         }
 
         $result = $this->yoomoneyService->paymentStatus(['payment_id' => $paymentId]);
+
+        Log::info('payment-status result', $result);
 
         return response()->json($result, $result['success'] ? 200 : 400);
     }

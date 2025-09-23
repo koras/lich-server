@@ -62,7 +62,7 @@ class YoomoneyService implements YoomoneyServiceInterface
 
 
         // https://chatgpt.com/c/6848b8bf-a05c-8012-8bbc-3110d3803832
-        $idempotenceKey = uniqid('', true);
+
         $paymentData = [
             'amount' => [
                 'value' => number_format($params['amount'], 2, '.', ''),
@@ -71,7 +71,7 @@ class YoomoneyService implements YoomoneyServiceInterface
             'payment_token' => $params['token'],
             'confirmation' => [
                 'type' => 'redirect',
-                'return_url' => 'yourapp://payment-return',
+                'return_url' => rtrim((string)config('app.url'), '/') . '/payments/return',
             ],
             'capture' => true,
             'description' => "Покупка {$params['count']} подсказок",
@@ -166,51 +166,46 @@ class YoomoneyService implements YoomoneyServiceInterface
 
     public function paymentStatus(array $params = []): array
     {
-        Log::info('paymentStatus');
-        Log::info('-------------------------------------------------------------------------------------------------------------------------');
+        Log::info('Yoo: paymentStatus called', $params);
+
         $paymentId = $params['payment_id'] ?? $params['paymentId'] ?? null;
-        Log::info('paymentStatus',$params );
         if (!$paymentId) {
-            Log::error('payment_id_required', );
+            Log::error('payment_id_required');
             return ['success' => false, 'error' => 'payment_id_required'];
         }
 
         try {
-            $payment = $this->client->getPaymentInfo($paymentId); // метод SDK
+            $payment = $this->client->getPaymentInfo($paymentId);
             $data    = $payment->jsonSerialize();
             $status  = $payment->getStatus();
 
-            // необязательно, но удобно: обновим запись в БД, если есть
+            // обновим запись (не обязательно)
             try {
-                if (method_exists($this->payment, 'where')) {
-                    $this->payment->where('response_id', $paymentId)->update([
-                        'payment_status' => $status,
-                        'income_amount'  => $data['income_amount']['value'] ?? null,
-                        'amount'         => $data['amount']['value'] ?? null,
-                        'currency'       => $data['amount']['currency'] ?? 'RUB',
-                        'payment_method' => $data['payment_method']['type'] ?? null,
-                        'first6'         => $data['payment_method']['card']['first6'] ?? null,
-                        'last4'          => $data['payment_method']['card']['last4'] ?? null,
-                        'test_mode'      => $data['test'] ?? false,
-                    ]);
-                }
+                $this->payment->where('response_id', $paymentId)->update([
+                    'payment_status' => $status,
+                    'income_amount'  => $data['income_amount']['value'] ?? null,
+                    'amount'         => $data['amount']['value'] ?? null,
+                    'currency'       => $data['amount']['currency'] ?? 'RUB',
+                    'payment_method' => $data['payment_method']['type'] ?? null,
+                    'first6'         => $data['payment_method']['card']['first6'] ?? null,
+                    'last4'          => $data['payment_method']['card']['last4'] ?? null,
+                    'test_mode'      => $data['test'] ?? false,
+                ]);
             } catch (\Throwable $e) {
                 Log::warning('Failed to update payment row', ['payment_id' => $paymentId, 'e' => $e->getMessage()]);
             }
 
-            // минимальный ответ для твоего Flutter-поллинга
             $response = [
                 'success' => true,
                 'data' => [
-                    'payment_id' => $arr['id'] ?? $paymentId,
+                    'payment_id' => $data['id'] ?? $paymentId,
                     'status'     => $status, // pending | waiting_for_capture | succeeded | canceled
-                    'paid'       => $arr['paid'] ?? null,
-                    'amount'     => $arr['amount']['value'] ?? null,
-                    'currency'   => $arr['amount']['currency'] ?? null,
-                ]
+                    'paid'       => $data['paid'] ?? null,
+                    'amount'     => $data['amount']['value'] ?? null,
+                    'currency'   => $data['amount']['currency'] ?? null,
+                ],
             ];
-            Log::warning('response', $response);
-
+            Log::info('paymentStatus OK', $response);
             return $response;
 
         } catch (NotFoundException $e) {
@@ -219,7 +214,7 @@ class YoomoneyService implements YoomoneyServiceInterface
             return ['success' => false, 'error' => 'unauthorized'];
         } catch (TooManyRequestsException $e) {
             return ['success' => false, 'error' => 'rate_limited'];
-        } catch (ApiException|\Throwable $e) {
+        } catch (\Throwable $e) {
             Log::error('paymentStatus error: '.$e->getMessage(), ['payment_id' => $paymentId]);
             return ['success' => false, 'error' => 'internal_error'];
         }
