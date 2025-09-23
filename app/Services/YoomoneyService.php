@@ -51,6 +51,16 @@ class YoomoneyService implements YoomoneyServiceInterface
         if (empty($params['token'])) {
             throw new \InvalidArgumentException('Payment token is required');
         }
+
+
+        if (empty($params['amount'])) {
+            throw new \InvalidArgumentException('Amount is required');
+        }
+
+        $amountValue = number_format((float) $params['amount'], 2, '.', ''); // совпадает с суммой в чеке
+        $idempotenceKey = bin2hex(random_bytes(16));
+
+
         // https://chatgpt.com/c/6848b8bf-a05c-8012-8bbc-3110d3803832
         $idempotenceKey = uniqid('', true);
         $paymentData = [
@@ -68,6 +78,24 @@ class YoomoneyService implements YoomoneyServiceInterface
             'metadata' => [
                 'user_id' => $params['user_id'],
                 'count' => $params['count'],
+            ],
+
+            'receipt' => [
+                // укажи один контакт: либо email, либо phone
+                'customer' => [
+                    'email' => (string) ($params['email'] ?? 'kos6476@yandex'),
+                    // 'phone' => '+79991112233',
+                ],
+                // если используете кассу — подставь из конфигурации корректный код системы налогообложения
+                'tax_system_code' => (int) (config('yookassa.tax_system_code') ?? 1),
+                'items' => [[
+                    'description'     => 'Подсказки (цифровая услуга)',
+                    'quantity'        => '1.00',
+                    'amount'          => ['value' => $amountValue, 'currency' => 'RUB'],
+                    'vat_code'        => (int) (config('yookassa.vat_code') ?? 1), // 1 — без НДС
+                    'payment_subject' => 'service',          // предмет расчёта
+                    'payment_mode'    => 'full_prepayment',  // способ расчёта
+                ]],
             ],
         ];
 
