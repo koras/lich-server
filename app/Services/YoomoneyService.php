@@ -100,13 +100,13 @@ class YoomoneyService implements YoomoneyServiceInterface
         ];
 
         Log::info('----- Новый платёж ----');
+        Log::info('-----paymentData ----',$paymentData);
         try {
             $response = $this->client->createPayment($paymentData, $idempotenceKey);
             $this->savePayment($response, $paymentData);
             Log::debug('YooKassa full response', [
                 'response' => $response->jsonSerialize(),
                 'payment_status' => $response->getStatus(),
-                'paymentData' => $paymentData
             ]);
 
             $status = $response->getStatus();
@@ -166,8 +166,9 @@ class YoomoneyService implements YoomoneyServiceInterface
 
     public function paymentStatus(array $params = []): array
     {
-        $paymentId = $params['payment_id'] ?? null;
+        $paymentId = $params['payment_id'] ?? $params['paymentId'] ?? null;
         if (!$paymentId) {
+            Log::error('payment_id_required', );
             return ['success' => false, 'error' => 'payment_id_required'];
         }
 
@@ -195,11 +196,19 @@ class YoomoneyService implements YoomoneyServiceInterface
             }
 
             // минимальный ответ для твоего Flutter-поллинга
-            return [
-                'success'    => true,
-                'payment_id' => $paymentId,
-                'status'     => $status, // pending | waiting_for_capture | succeeded | canceled
+            $response = [
+                'success' => true,
+                'data' => [
+                    'payment_id' => $arr['id'] ?? $paymentId,
+                    'status'     => $status, // pending | waiting_for_capture | succeeded | canceled
+                    'paid'       => $arr['paid'] ?? null,
+                    'amount'     => $arr['amount']['value'] ?? null,
+                    'currency'   => $arr['amount']['currency'] ?? null,
+                ]
             ];
+            Log::warning('response', $response);
+
+            return $response;
 
         } catch (NotFoundException $e) {
             return ['success' => false, 'error' => 'payment_not_found'];
