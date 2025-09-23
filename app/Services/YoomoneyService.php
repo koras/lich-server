@@ -40,19 +40,8 @@ class YoomoneyService implements YoomoneyServiceInterface
         $this->secretKey = config('yookassa.secret_key');
 
         $this->urlCallback = config('yookassa.shop_domain') . self::RETURN_URL;
-
         $this->client = new Client();
         $this->client->setAuth($this->shopId, $this->secretKey);
-
-
-//        $this->guzzleClient = new GuzzleClient([
-//            'base_uri' => 'https://api.yookassa.ru/v3/',
-//            'auth' => [$this->shopId, $this->secretKey],
-//            'headers' => [
-//                'Content-Type' => 'application/json',
-//                'Idempotence-Key' => uniqid('key_', true),
-//            ],
-//        ]);
     }
 
 
@@ -81,6 +70,8 @@ class YoomoneyService implements YoomoneyServiceInterface
                 'count' => $params['count'],
             ],
         ];
+
+        Log::info('----- Новый платёж ----');
         try {
             $response = $this->client->createPayment($paymentData, $idempotenceKey);
             $this->savePayment($response, $paymentData);
@@ -97,6 +88,7 @@ class YoomoneyService implements YoomoneyServiceInterface
                 'payment_id' => $response->getId(),
             ];
 
+            Log::info('----- статус ----',$responseData);
             if ($status === 'pending') {
                 $confirmation = $response->getConfirmation();
                 if (!$confirmation || !$confirmation->getConfirmationUrl()) {
