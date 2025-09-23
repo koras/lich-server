@@ -83,7 +83,7 @@ class YoomoneyService implements YoomoneyServiceInterface
             'receipt' => [
                 // укажи один контакт: либо email, либо phone
                 'customer' => [
-                    'email' => 'kos6476@yandex',
+                    'email' => 'kos6476@yandex.ru',
                     // 'phone' => '+79991112233',
                 ],
                 // если используете кассу — подставь из конфигурации корректный код системы налогообложения
