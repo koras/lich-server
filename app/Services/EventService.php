@@ -83,19 +83,19 @@ class EventService implements EventServiceInterface
         $parsedFrom = $this->parseDateInput($from, true);
 
         if ($parsedFrom === null && $parsedTo === null) {
-            $parsedTo = Carbon::now()->endOfDay();
-            $parsedFrom = $parsedTo->copy()->subDays(14)->startOfDay();
+            $parsedTo = Carbon::now(config('app.timezone'))->endOfDay();
+            $parsedFrom = $parsedTo->copy()->subDays(6)->startOfDay();
         } elseif ($parsedFrom !== null && $parsedTo === null) {
-            $parsedTo = Carbon::now()->endOfDay();
+            $parsedTo = Carbon::now(config('app.timezone'))->endOfDay();
         } elseif ($parsedFrom === null && $parsedTo !== null) {
-            $parsedFrom = $parsedTo->copy()->subDays(8)->startOfDay();
+            $parsedFrom = $parsedTo->copy()->subDays(6)->startOfDay();
         }
 
         if ($parsedFrom->greaterThan($parsedTo)) {
             [$parsedFrom, $parsedTo] = [$parsedTo->copy()->startOfDay(), $parsedFrom->copy()->endOfDay()];
         }
 
-        return [$parsedFrom, $parsedTo];
+        return [$parsedFrom->copy(), $parsedTo->copy()];
     }
 
     private function parseDateInput(?string $value, bool $startOfDay): ?Carbon
@@ -106,15 +106,19 @@ class EventService implements EventServiceInterface
             return null;
         }
 
-        $timestamp = strtotime($normalized);
+        $timezone = config('app.timezone') ?: date_default_timezone_get();
 
-        if ($timestamp === false) {
-            return null;
+        try {
+            $carbon = Carbon::createFromFormat('Y-m-d', $normalized, $timezone);
+        } catch (\Throwable) {
+            try {
+                $carbon = Carbon::parse($normalized, $timezone);
+            } catch (\Throwable) {
+                return null;
+            }
         }
 
-        $carbon = Carbon::createFromTimestamp($timestamp, config('app.timezone')); // respect app timezone
-
-        return $startOfDay ? $carbon->startOfDay() : $carbon->endOfDay();
+        return $startOfDay ? $carbon->copy()->startOfDay() : $carbon->copy()->endOfDay();
     }
 
     private function normalizeDateInput(?string $value): ?string
