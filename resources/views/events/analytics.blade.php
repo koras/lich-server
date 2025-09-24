@@ -84,14 +84,16 @@
         }
 
         #events-chart,
-        #unique-users-chart {
+        #unique-users-chart,
+        #level-distribution-chart {
             height: 520px;
             background: #fff;
             border-radius: 12px;
             box-shadow: 0 16px 40px rgba(15, 23, 42, 0.12);
         }
 
-        #unique-users-chart {
+        #unique-users-chart,
+        #level-distribution-chart {
             margin-top: 16px;
         }
 
@@ -132,12 +134,16 @@
 
         <h2 class="section-heading">Daily unique users</h2>
         <div id="unique-users-chart"></div>
+
+        <h2 class="section-heading">Max level distribution</h2>
+        <div id="level-distribution-chart"></div>
     </div>
 
     <script>
         (function () {
             const series = @json($chartData['series']);
             const dailyUnique = @json($chartData['daily_unique']);
+            const levelDistribution = @json($chartData['level_distribution']);
 
             if (series.length) {
                 const chartEl = document.getElementById('events-chart');
@@ -233,6 +239,70 @@
                 });
             } else {
                 uniqueChartEl.style.display = 'none';
+            }
+
+            const levelChartEl = document.getElementById('level-distribution-chart');
+
+            if (levelDistribution.levels.length) {
+                const levelChart = echarts.init(levelChartEl);
+                const levelOption = {
+                    tooltip: {
+                        trigger: 'axis',
+                        axisPointer: { type: 'shadow' },
+                        formatter: function (params) {
+                            if (!params.length) {
+                                return '';
+                            }
+
+                            const item = params[0];
+                            const percentage = levelDistribution.percentages[item.dataIndex] ?? 0;
+                            return 'Level ' + item.name + '<br>' +
+                                'Players: ' + item.value + '<br>' +
+                                'Percentage: ' + percentage + '%';
+                        },
+                    },
+                    grid: {
+                        left: '3%',
+                        right: '4%',
+                        bottom: '8%',
+                        containLabel: true,
+                    },
+                    xAxis: {
+                        type: 'category',
+                        data: levelDistribution.levels,
+                        name: 'Max level reached',
+                        nameLocation: 'middle',
+                        nameGap: 30,
+                    },
+                    yAxis: {
+                        type: 'value',
+                        name: 'Players',
+                        minInterval: 1,
+                    },
+                    series: [{
+                        name: 'Players',
+                        type: 'bar',
+                        data: levelDistribution.counts,
+                        itemStyle: {
+                            color: '#10b981',
+                        },
+                        label: {
+                            show: true,
+                            position: 'top',
+                            formatter: function (item) {
+                                const percentage = levelDistribution.percentages[item.dataIndex] ?? 0;
+                                return percentage + '%';
+                            },
+                        },
+                    }],
+                };
+
+                levelChart.setOption(levelOption);
+                window.addEventListener('resize', function () {
+                    levelChart.resize();
+                });
+            } else {
+                levelChartEl.style.display = 'none';
             }
         })();
     </script>

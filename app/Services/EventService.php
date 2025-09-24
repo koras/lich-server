@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Contracts\Models\AppEventInterface;
 use App\Contracts\Services\EventServiceInterface;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 
 class EventService implements EventServiceInterface
 {
@@ -28,7 +29,7 @@ class EventService implements EventServiceInterface
         [$fromDate, $toDate] = $this->resolveRange($from, $to);
 
         $events = $this->appEvent->newQuery()
-            ->select(['user_id', 'level', 'created_at'])
+            ->select(['user_id', 'level', 'event_type', 'created_at'])
             ->whereNotNull('user_id')
             ->whereNotNull('created_at')
             ->whereBetween('created_at', [$fromDate, $toDate])
@@ -63,6 +64,8 @@ class EventService implements EventServiceInterface
             ->sortKeys()
             ->map(fn ($dayEvents) => $dayEvents->pluck('user_id')->unique()->count());
 
+        $levelDistribution = $this->buildLevelDistribution($events);
+
         return [
             'series' => $series,
             'from' => $fromDate->format('Y-m-d'),
@@ -71,6 +74,48 @@ class EventService implements EventServiceInterface
                 'dates' => $dailyUnique->keys()->values()->toArray(),
                 'counts' => $dailyUnique->values()->toArray(),
             ],
+            'level_distribution' => $levelDistribution,
+        ];
+    }
+
+    private function buildLevelDistribution(Collection $events): array
+    {
+        $filteredEvents = $events
+            ->whereIn('event_type', ['level_start', 'level_complete', 'items_merged'])
+            ->filter(fn ($event) => $event->level !== null && $event->level !== '' && is_numeric($event->level));
+
+        $maxLevelsByUser = $filteredEvents
+            ->groupBy('user_id')
+            ->map(fn ($userEvents) => (int) $userEvents->max('level'));
+
+        if ($maxLevelsByUser->isEmpty()) {
+            return [
+                'levels' => [],
+                'counts' => [],
+                'percentages' => [],
+            ];
+        }
+
+        $totalPlayers = $maxLevelsByUser->count();
+
+        $distribution = $maxLevelsByUser
+            ->groupBy(fn ($level) => $level)
+            ->sortKeys()
+            ->map(function ($players, $level) use ($totalPlayers) {
+                $count = $players->count();
+
+                return [
+                    'level' => (int) $level,
+                    'count' => $count,
+                    'percentage' => round(($count / $totalPlayers) * 100, 2),
+                ];
+            })
+            ->values();
+
+        return [
+            'levels' => $distribution->pluck('level')->toArray(),
+            'counts' => $distribution->pluck('count')->toArray(),
+            'percentages' => $distribution->pluck('percentage')->toArray(),
         ];
     }
 
