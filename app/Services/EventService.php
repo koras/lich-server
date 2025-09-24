@@ -84,11 +84,11 @@ class EventService implements EventServiceInterface
 
         if ($parsedFrom === null && $parsedTo === null) {
             $parsedTo = Carbon::now()->endOfDay();
-            $parsedFrom = $parsedTo->copy()->subDays(6)->startOfDay();
+            $parsedFrom = $parsedTo->copy()->subDays(14)->startOfDay();
         } elseif ($parsedFrom !== null && $parsedTo === null) {
             $parsedTo = Carbon::now()->endOfDay();
         } elseif ($parsedFrom === null && $parsedTo !== null) {
-            $parsedFrom = $parsedTo->copy()->subDays(6)->startOfDay();
+            $parsedFrom = $parsedTo->copy()->subDays(8)->startOfDay();
         }
 
         if ($parsedFrom->greaterThan($parsedTo)) {
