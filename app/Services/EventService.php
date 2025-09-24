@@ -81,27 +81,50 @@ class EventService implements EventServiceInterface
 
     private function resolveEndDate(?string $date): Carbon
     {
-        if (!$date) {
+        $value = $this->normalizeDateInput($date);
+
+        if ($value === null) {
             return Carbon::now();
         }
 
         try {
-            return Carbon::parse($date)->endOfDay();
+            return Carbon::createFromFormat('Y-m-d', $value)->endOfDay();
         } catch (\Throwable) {
-            return Carbon::now();
+            try {
+                return Carbon::parse($value)->endOfDay();
+            } catch (\Throwable) {
+                return Carbon::now();
+            }
         }
     }
 
     private function resolveStartDate(?string $date, Carbon $reference): Carbon
     {
-        if (!$date) {
+        $value = $this->normalizeDateInput($date);
+
+        if ($value === null) {
             return $reference->copy()->subDays(6)->startOfDay();
         }
 
         try {
-            return Carbon::parse($date)->startOfDay();
+            return Carbon::createFromFormat('Y-m-d', $value)->startOfDay();
         } catch (\Throwable) {
-            return $reference->copy()->subDays(6)->startOfDay();
+            try {
+                return Carbon::parse($value)->startOfDay();
+            } catch (\Throwable) {
+                return $reference->copy()->subDays(6)->startOfDay();
+            }
         }
+    }
+
+    private function normalizeDateInput(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed === '' ? null : $trimmed;
     }
 }

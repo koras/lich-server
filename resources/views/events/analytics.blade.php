@@ -115,11 +115,11 @@
         <form method="GET" class="filters">
             <div class="field">
                 <label for="from">Start date</label>
-                <input id="from" type="date" name="from" value="{{ request('from', $chartData['from']) }}">
+                <input id="from" type="date" name="from" value="{{ $filters['from'] }}">
             </div>
             <div class="field">
                 <label for="to">End date</label>
-                <input id="to" type="date" name="to" value="{{ request('to', $chartData['to']) }}">
+                <input id="to" type="date" name="to" value="{{ $filters['to'] }}">
             </div>
             <button type="submit">Apply</button>
         </form>
