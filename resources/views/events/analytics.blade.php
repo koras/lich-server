@@ -148,9 +148,7 @@
                         return title + '<br>' + rows;
                     },
                 },
-                legend: {
-                    top: 10,
-                },
+                legend: { show: false },
                 grid: {
                     left: '3%',
                     right: '4%',
@@ -180,3 +178,4 @@
     </script>
 </body>
 </html>
+
