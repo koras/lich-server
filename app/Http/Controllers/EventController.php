@@ -23,14 +23,12 @@ class EventController
 
         $chartData = $this->eventService->getEventAnalytics($sanitizedFrom, $sanitizedTo);
 
-        $filters = [
-            'from' => $sanitizedFrom ?? $chartData['from'],
-            'to' => $sanitizedTo ?? $chartData['to'],
-        ];
-
         return view('events.analytics', [
             'chartData' => $chartData,
-            'filters' => $filters,
+            'filters' => [
+                'from' => $chartData['from'],
+                'to' => $chartData['to'],
+            ],
         ]);
     }
 

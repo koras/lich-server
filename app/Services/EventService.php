@@ -25,12 +25,7 @@ class EventService implements EventServiceInterface
 
     public function getEventAnalytics(?string $from = null, ?string $to = null): array
     {
-        $toDate = $this->resolveEndDate($to);
-        $fromDate = $this->resolveStartDate($from, $toDate);
-
-        if ($fromDate->greaterThan($toDate)) {
-            [$fromDate, $toDate] = [$toDate->copy()->startOfDay(), $fromDate->copy()->endOfDay()];
-        }
+        [$fromDate, $toDate] = $this->resolveRange($from, $to);
 
         $events = $this->appEvent->newQuery()
             ->select(['user_id', 'level', 'created_at'])
@@ -79,41 +74,62 @@ class EventService implements EventServiceInterface
         ];
     }
 
-    private function resolveEndDate(?string $date): Carbon
+    /**
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    private function resolveRange(?string $from, ?string $to): array
     {
-        $value = $this->normalizeDateInput($date);
+        $parsedTo = $this->parseDateInput($to, false);
+        $parsedFrom = $this->parseDateInput($from, true);
 
-        if ($value === null) {
-            return Carbon::now();
+        if ($parsedFrom === null && $parsedTo === null) {
+            $parsedTo = Carbon::now()->endOfDay();
+            $parsedFrom = $parsedTo->copy()->subDays(6)->startOfDay();
+        } elseif ($parsedFrom !== null && $parsedTo === null) {
+            $parsedTo = Carbon::now()->endOfDay();
+        } elseif ($parsedFrom === null && $parsedTo !== null) {
+            $parsedFrom = $parsedTo->copy()->subDays(6)->startOfDay();
         }
 
+        if ($parsedFrom->greaterThan($parsedTo)) {
+            [$parsedFrom, $parsedTo] = [$parsedTo->copy()->startOfDay(), $parsedFrom->copy()->endOfDay()];
+        }
+
+        return [$parsedFrom, $parsedTo];
+    }
+
+    private function parseDateInput(?string $value, bool $startOfDay): ?Carbon
+    {
+        $normalized = $this->normalizeDateInput($value);
+
+        if ($normalized === null) {
+            return null;
+        }
+
+        $parsed = $this->tryParseExactFormat($normalized) ?? $this->tryParseLoose($normalized);
+
+        if ($parsed === null) {
+            return null;
+        }
+
+        return $startOfDay ? $parsed->startOfDay() : $parsed->endOfDay();
+    }
+
+    private function tryParseExactFormat(string $value): ?Carbon
+    {
         try {
-            return Carbon::createFromFormat('Y-m-d', $value)->endOfDay();
+            return Carbon::createFromFormat('Y-m-d', $value);
         } catch (\Throwable) {
-            try {
-                return Carbon::parse($value)->endOfDay();
-            } catch (\Throwable) {
-                return Carbon::now();
-            }
+            return null;
         }
     }
 
-    private function resolveStartDate(?string $date, Carbon $reference): Carbon
+    private function tryParseLoose(string $value): ?Carbon
     {
-        $value = $this->normalizeDateInput($date);
-
-        if ($value === null) {
-            return $reference->copy()->subDays(6)->startOfDay();
-        }
-
         try {
-            return Carbon::createFromFormat('Y-m-d', $value)->startOfDay();
+            return Carbon::parse($value);
         } catch (\Throwable) {
-            try {
-                return Carbon::parse($value)->startOfDay();
-            } catch (\Throwable) {
-                return $reference->copy()->subDays(6)->startOfDay();
-            }
+            return null;
         }
     }
 
