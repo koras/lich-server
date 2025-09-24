@@ -63,10 +63,19 @@ class EventService implements EventServiceInterface
             ->values()
             ->toArray();
 
+        $dailyUnique = $events
+            ->groupBy(fn ($event) => $event->created_at->format('Y-m-d'))
+            ->sortKeys()
+            ->map(fn ($dayEvents) => $dayEvents->pluck('user_id')->unique()->count());
+
         return [
             'series' => $series,
             'from' => $fromDate->format('Y-m-d'),
             'to' => $toDate->format('Y-m-d'),
+            'daily_unique' => [
+                'dates' => $dailyUnique->keys()->values()->toArray(),
+                'counts' => $dailyUnique->values()->toArray(),
+            ],
         ];
     }
 
