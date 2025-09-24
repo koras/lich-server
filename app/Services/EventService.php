@@ -106,31 +106,15 @@ class EventService implements EventServiceInterface
             return null;
         }
 
-        $parsed = $this->tryParseExactFormat($normalized) ?? $this->tryParseLoose($normalized);
+        $timestamp = strtotime($normalized);
 
-        if ($parsed === null) {
+        if ($timestamp === false) {
             return null;
         }
 
-        return $startOfDay ? $parsed->startOfDay() : $parsed->endOfDay();
-    }
+        $carbon = Carbon::createFromTimestamp($timestamp, config('app.timezone')); // respect app timezone
 
-    private function tryParseExactFormat(string $value): ?Carbon
-    {
-        try {
-            return Carbon::createFromFormat('Y-m-d', $value);
-        } catch (\Throwable) {
-            return null;
-        }
-    }
-
-    private function tryParseLoose(string $value): ?Carbon
-    {
-        try {
-            return Carbon::parse($value);
-        } catch (\Throwable) {
-            return null;
-        }
+        return $startOfDay ? $carbon->startOfDay() : $carbon->endOfDay();
     }
 
     private function normalizeDateInput(?string $value): ?string

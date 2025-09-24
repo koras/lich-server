@@ -18,16 +18,16 @@ class EventController
 
     public function analytics(Request $request)
     {
-        $sanitizedFrom = $this->sanitizeDateInput($request->query('from'));
-        $sanitizedTo = $this->sanitizeDateInput($request->query('to'));
+        $rawFrom = $this->sanitizeDateInput($request->query('from'));
+        $rawTo = $this->sanitizeDateInput($request->query('to'));
 
-        $chartData = $this->eventService->getEventAnalytics($sanitizedFrom, $sanitizedTo);
+        $chartData = $this->eventService->getEventAnalytics($rawFrom, $rawTo);
 
         return view('events.analytics', [
             'chartData' => $chartData,
             'filters' => [
-                'from' => $chartData['from'],
-                'to' => $chartData['to'],
+                'from' => $rawFrom ?? $chartData['from'],
+                'to' => $rawTo ?? $chartData['to'],
             ],
         ]);
     }

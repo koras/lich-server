@@ -114,7 +114,7 @@
 
         <form method="GET" class="filters">
             <div class="field">
-                <label for="from">Start date {{ $filters['from'] }}</label>
+                <label for="from">Start date </label>
                 <input id="from" type="date" name="from" value="{{ $filters['from'] }}">
             </div>
             <div class="field">
