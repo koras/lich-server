@@ -1,15 +1,15 @@
-<?php
+﻿<?php
 
 namespace App\Services;
 
 use App\Contracts\Models\AppEventInterface;
 use App\Contracts\Services\EventServiceInterface;
+use Carbon\Carbon;
 
 class EventService implements EventServiceInterface
 {
     public function __construct(private AppEventInterface $appEvent)
     {
-
     }
 
     public function event($request)
@@ -19,7 +19,80 @@ class EventService implements EventServiceInterface
             'event_type' => $request->event_type,
             'event_data' => $request->event_data,
             'device_info' => $request->device_info,
-            'level' => $request->level??'',
+            'level' => $request->level ?? '',
         ]);
+    }
+
+    public function getEventAnalytics(?string $from = null, ?string $to = null): array
+    {
+        $toDate = $this->resolveEndDate($to);
+        $fromDate = $this->resolveStartDate($from, $toDate);
+
+        if ($fromDate->greaterThan($toDate)) {
+            [$fromDate, $toDate] = [$toDate->copy()->startOfDay(), $fromDate->copy()->endOfDay()];
+        }
+
+        $events = $this->appEvent->newQuery()
+            ->select(['user_id', 'level', 'created_at'])
+            ->whereNotNull('user_id')
+            ->whereNotNull('created_at')
+            ->whereBetween('created_at', [$fromDate, $toDate])
+            ->orderBy('created_at')
+            ->get();
+
+        $series = $events
+            ->groupBy('user_id')
+            ->map(function ($userEvents, $userId) {
+                $data = $userEvents->map(function ($event) {
+                    return [
+                        $event->created_at->format('Y-m-d H:i'),
+                        (int) $event->level,
+                    ];
+                })->values()->toArray();
+
+                return [
+                    'name' => (string) $userId,
+                    'type' => 'line',
+                    'smooth' => true,
+                    'showSymbol' => true,
+                    'symbolSize' => 8,
+                    'emphasis' => ['focus' => 'series'],
+                    'data' => $data,
+                ];
+            })
+            ->values()
+            ->toArray();
+
+        return [
+            'series' => $series,
+            'from' => $fromDate->format('Y-m-d'),
+            'to' => $toDate->format('Y-m-d'),
+        ];
+    }
+
+    private function resolveEndDate(?string $date): Carbon
+    {
+        if (!$date) {
+            return Carbon::now();
+        }
+
+        try {
+            return Carbon::parse($date)->endOfDay();
+        } catch (\Throwable) {
+            return Carbon::now();
+        }
+    }
+
+    private function resolveStartDate(?string $date, Carbon $reference): Carbon
+    {
+        if (!$date) {
+            return $reference->copy()->subDays(6)->startOfDay();
+        }
+
+        try {
+            return Carbon::parse($date)->startOfDay();
+        } catch (\Throwable) {
+            return $reference->copy()->subDays(6)->startOfDay();
+        }
     }
 }
