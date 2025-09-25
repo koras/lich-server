@@ -83,6 +83,7 @@
             background: #1d4ed8;
         }
 
+        #hourly-events-chart,
         #events-chart,
         #unique-users-chart,
         #level-distribution-chart {
@@ -92,12 +93,13 @@
             box-shadow: 0 16px 40px rgba(15, 23, 42, 0.12);
         }
 
+        #events-chart,
         #unique-users-chart,
         #level-distribution-chart {
             margin-top: 16px;
         }
 
-        #empty-state {
+        .empty-state {
             display: flex;
             align-items: center;
             justify-content: center;
@@ -126,11 +128,17 @@
             <button type="submit">Apply</button>
         </form>
 
+        <h2 class="section-heading">Hourly event volume</h2>
+        <div id="hourly-events-chart" @if(!count($chartData['hourly_counts']['labels'])) style="display:none" @endif></div>
+        @if(!count($chartData['hourly_counts']['labels']))
+            <div class="empty-state">No data for the selected period.</div>
+        @endif
+
         <h2 class="section-heading">Timeline by user</h2>
         <div id="events-chart" @if(!count($chartData['series'])) style="display:none" @endif></div>
-        <div id="empty-state" @if(count($chartData['series'])) style="display:none" @endif>
-            No data for the selected period.
-        </div>
+        @if(!count($chartData['series']))
+            <div class="empty-state">No timeline data for the selected period.</div>
+        @endif
 
         <h2 class="section-heading">Daily unique users</h2>
         <div id="unique-users-chart"></div>
@@ -141,9 +149,50 @@
 
     <script>
         (function () {
+            const hourlyCounts = @json($chartData['hourly_counts']);
             const series = @json($chartData['series']);
             const dailyUnique = @json($chartData['daily_unique']);
             const levelDistribution = @json($chartData['level_distribution']);
+
+            if (hourlyCounts.labels.length) {
+                const hourlyChartEl = document.getElementById('hourly-events-chart');
+                const hourlyChart = echarts.init(hourlyChartEl);
+                const hourlyOption = {
+                    tooltip: {
+                        trigger: 'axis',
+                        axisPointer: { type: 'shadow' },
+                    },
+                    grid: {
+                        left: '3%',
+                        right: '4%',
+                        bottom: '8%',
+                        containLabel: true,
+                    },
+                    xAxis: {
+                        type: 'category',
+                        data: hourlyCounts.labels,
+                        name: 'Hour',
+                        nameLocation: 'middle',
+                        nameGap: 30,
+                    },
+                    yAxis: {
+                        type: 'value',
+                        name: 'Events',
+                        minInterval: 1,
+                    },
+                    series: [{
+                        name: 'Events',
+                        type: 'bar',
+                        data: hourlyCounts.counts,
+                        itemStyle: { color: '#6366f1' },
+                    }],
+                };
+
+                hourlyChart.setOption(hourlyOption);
+                window.addEventListener('resize', function () {
+                    hourlyChart.resize();
+                });
+            }
 
             if (series.length) {
                 const chartEl = document.getElementById('events-chart');

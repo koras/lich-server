@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Contracts\Models\AppEventInterface;
 use App\Contracts\Services\EventServiceInterface;
 use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Support\Collection;
 
 class EventService implements EventServiceInterface
@@ -64,6 +65,7 @@ class EventService implements EventServiceInterface
             ->sortKeys()
             ->map(fn ($dayEvents) => $dayEvents->pluck('user_id')->unique()->count());
 
+        $hourlyCounts = $this->buildHourlyCounts($events, $fromDate, $toDate);
         $levelDistribution = $this->buildLevelDistribution($events);
 
         return [
@@ -74,7 +76,39 @@ class EventService implements EventServiceInterface
                 'dates' => $dailyUnique->keys()->values()->toArray(),
                 'counts' => $dailyUnique->values()->toArray(),
             ],
+            'hourly_counts' => $hourlyCounts,
             'level_distribution' => $levelDistribution,
+        ];
+    }
+
+    private function buildHourlyCounts(Collection $events, Carbon $from, Carbon $to): array
+    {
+        if ($events->isEmpty()) {
+            return [
+                'labels' => [],
+                'counts' => [],
+            ];
+        }
+
+        $countsByHour = $events
+            ->groupBy(fn ($event) => $event->created_at->copy()->startOfHour()->format('Y-m-d H:00'))
+            ->map(fn ($hourEvents) => $hourEvents->count());
+
+        $start = $from->copy()->startOfHour();
+        $end = $to->copy()->endOfHour();
+
+        $labels = [];
+        $counts = [];
+
+        foreach (CarbonPeriod::create($start, '1 hour', $end) as $hour) {
+            $label = $hour->format('Y-m-d H:00');
+            $labels[] = $label;
+            $counts[] = (int) ($countsByHour[$label] ?? 0);
+        }
+
+        return [
+            'labels' => $labels,
+            'counts' => $counts,
         ];
     }
 
