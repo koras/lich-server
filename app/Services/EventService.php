@@ -41,6 +41,8 @@ class EventService implements EventServiceInterface
 
         $series = $events
             ->groupBy('user_id')
+            ->where('level' ,'!=',0)
+            ->where('level' ,'!=',1)
             ->map(function ($userEvents, $userId) {
                 $data = $userEvents->map(function ($event) {
                     $localTimestamp = $this->shiftToLocal($event->created_at);
