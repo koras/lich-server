@@ -35,7 +35,7 @@ class EventService implements EventServiceInterface
             ->select(['user_id', 'level', 'event_type', 'created_at'])
 
             ->where('level' ,'!=',0)
-            ->orwhere('level' ,'!=',1)
+            ->where('level' ,'!=',1)
             ->whereNotNull('user_id')
             ->whereNotNull('created_at')
             ->whereBetween('created_at', [$queryFrom, $queryTo])
