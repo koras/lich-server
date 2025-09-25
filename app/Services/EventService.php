@@ -10,6 +10,8 @@ use Illuminate\Support\Collection;
 
 class EventService implements EventServiceInterface
 {
+    private const STORAGE_TIME_OFFSET_HOURS = 3;
+
     public function __construct(private AppEventInterface $appEvent)
     {
     }
@@ -27,13 +29,13 @@ class EventService implements EventServiceInterface
 
     public function getEventAnalytics(?string $from = null, ?string $to = null): array
     {
-        [$fromDate, $toDate] = $this->resolveRange($from, $to);
+        [$queryFrom, $queryTo, $displayFrom, $displayTo] = $this->resolveRange($from, $to);
 
         $events = $this->appEvent->newQuery()
             ->select(['user_id', 'level', 'event_type', 'created_at'])
             ->whereNotNull('user_id')
             ->whereNotNull('created_at')
-            ->whereBetween('created_at', [$fromDate, $toDate])
+            ->whereBetween('created_at', [$queryFrom, $queryTo])
             ->orderBy('created_at')
             ->get();
 
@@ -41,8 +43,10 @@ class EventService implements EventServiceInterface
             ->groupBy('user_id')
             ->map(function ($userEvents, $userId) {
                 $data = $userEvents->map(function ($event) {
+                    $localTimestamp = $this->shiftToLocal($event->created_at);
+
                     return [
-                        $event->created_at->format('Y-m-d H:i'),
+                        $localTimestamp->format('Y-m-d H:i'),
                         (int) $event->level,
                     ];
                 })->values()->toArray();
@@ -61,17 +65,19 @@ class EventService implements EventServiceInterface
             ->toArray();
 
         $dailyUnique = $events
-            ->groupBy(fn ($event) => $event->created_at->format('Y-m-d'))
+            ->groupBy(function ($event) {
+                return $this->shiftToLocal($event->created_at)->format('Y-m-d');
+            })
             ->sortKeys()
             ->map(fn ($dayEvents) => $dayEvents->pluck('user_id')->unique()->count());
 
-        $hourlyCounts = $this->buildHourlyCounts($events, $fromDate, $toDate);
+        $hourlyCounts = $this->buildHourlyCounts($events, $displayFrom, $displayTo);
         $levelDistribution = $this->buildLevelDistribution($events);
 
         return [
             'series' => $series,
-            'from' => $fromDate->format('Y-m-d'),
-            'to' => $toDate->format('Y-m-d'),
+            'from' => $displayFrom->format('Y-m-d'),
+            'to' => $displayTo->format('Y-m-d'),
             'daily_unique' => [
                 'dates' => $dailyUnique->keys()->values()->toArray(),
                 'counts' => $dailyUnique->values()->toArray(),
@@ -81,7 +87,7 @@ class EventService implements EventServiceInterface
         ];
     }
 
-    private function buildHourlyCounts(Collection $events, Carbon $from, Carbon $to): array
+    private function buildHourlyCounts(Collection $events, Carbon $displayFrom, Carbon $displayTo): array
     {
         if ($events->isEmpty()) {
             return [
@@ -91,11 +97,15 @@ class EventService implements EventServiceInterface
         }
 
         $countsByHour = $events
-            ->groupBy(fn ($event) => $event->created_at->copy()->startOfHour()->format('Y-m-d H:00'))
+            ->groupBy(function ($event) {
+                $local = $this->shiftToLocal($event->created_at);
+
+                return $local->copy()->startOfHour()->format('Y-m-d H:00');
+            })
             ->map(fn ($hourEvents) => $hourEvents->count());
 
-        $start = $from->copy()->startOfHour();
-        $end = $to->copy()->endOfHour();
+        $start = $displayFrom->copy()->startOfHour();
+        $end = $displayTo->copy()->endOfHour();
 
         $labels = [];
         $counts = [];
@@ -154,27 +164,30 @@ class EventService implements EventServiceInterface
     }
 
     /**
-     * @return array{0: Carbon, 1: Carbon}
+     * @return array{0: Carbon, 1: Carbon, 2: Carbon, 3: Carbon}
      */
     private function resolveRange(?string $from, ?string $to): array
     {
-        $parsedTo = $this->parseDateInput($to, false);
-        $parsedFrom = $this->parseDateInput($from, true);
+        $displayTo = $this->parseDateInput($to, false);
+        $displayFrom = $this->parseDateInput($from, true);
 
-        if ($parsedFrom === null && $parsedTo === null) {
-            $parsedTo = Carbon::now(config('app.timezone'))->endOfDay();
-            $parsedFrom = $parsedTo->copy()->subDays(6)->startOfDay();
-        } elseif ($parsedFrom !== null && $parsedTo === null) {
-            $parsedTo = Carbon::now(config('app.timezone'))->endOfDay();
-        } elseif ($parsedFrom === null && $parsedTo !== null) {
-            $parsedFrom = $parsedTo->copy()->subDays(6)->startOfDay();
+        if ($displayFrom === null && $displayTo === null) {
+            $displayTo = Carbon::now(config('app.timezone'))->endOfDay();
+            $displayFrom = $displayTo->copy()->subDays(6)->startOfDay();
+        } elseif ($displayFrom !== null && $displayTo === null) {
+            $displayTo = Carbon::now(config('app.timezone'))->endOfDay();
+        } elseif ($displayFrom === null && $displayTo !== null) {
+            $displayFrom = $displayTo->copy()->subDays(6)->startOfDay();
         }
 
-        if ($parsedFrom->greaterThan($parsedTo)) {
-            [$parsedFrom, $parsedTo] = [$parsedTo->copy()->startOfDay(), $parsedFrom->copy()->endOfDay()];
+        if ($displayFrom->greaterThan($displayTo)) {
+            [$displayFrom, $displayTo] = [$displayTo->copy()->startOfDay(), $displayFrom->copy()->endOfDay()];
         }
 
-        return [$parsedFrom->copy(), $parsedTo->copy()];
+        $queryFrom = $this->shiftToStorage($displayFrom);
+        $queryTo = $this->shiftToStorage($displayTo);
+
+        return [$queryFrom, $queryTo, $displayFrom, $displayTo];
     }
 
     private function parseDateInput(?string $value, bool $startOfDay): ?Carbon
@@ -198,6 +211,16 @@ class EventService implements EventServiceInterface
         }
 
         return $startOfDay ? $carbon->copy()->startOfDay() : $carbon->copy()->endOfDay();
+    }
+
+    private function shiftToLocal(Carbon $timestamp): Carbon
+    {
+        return $timestamp->copy()->addHours(static::STORAGE_TIME_OFFSET_HOURS);
+    }
+
+    private function shiftToStorage(Carbon $timestamp): Carbon
+    {
+        return $timestamp->copy()->subHours(static::STORAGE_TIME_OFFSET_HOURS);
     }
 
     private function normalizeDateInput(?string $value): ?string
