@@ -104,14 +104,10 @@ RUN mkdir -p /var/www/tmp
 RUN chown -R nobody:nobody /var/www/tmp
 RUN chmod -R 755 /var/www/tmp
 
-# Создайте файл cron
-#COPY .docker/cron /etc/crontabs/root
 
-# Дайте правильные разрешения для файла cron
-#RUN chmod 0600 /etc/crontabs/root
+
 
 EXPOSE 80
-# CMD ["supervisord", "-c", "/etc/supervisor.d/supervisord.ini"]
-#CMD ["sh", "-c", "crond && supervisord -c /etc/supervisor.d/supervisord.ini"]
+
 CMD ["sh", "-c", "supervisord -c /etc/supervisor.d/supervisord.ini"]
 

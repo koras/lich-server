@@ -24,10 +24,11 @@ class EventService implements EventServiceInterface
             'event_data' => $request->event_data,
             'device_info' => $request->device_info,
             'level' => $request->level ?? '',
+            'game' => $request->game ?? 'alchemy',
         ]);
     }
 
-    public function getEventAnalytics(?string $from = null, ?string $to = null): array
+    public function getEventAnalytics(?string $from = null, ?string $to = null,  ?string $game = 'alchemy'): array
     {
         [$queryFrom, $queryTo, $displayFrom, $displayTo] = $this->resolveRange($from, $to);
 
@@ -36,6 +37,8 @@ class EventService implements EventServiceInterface
 
             ->where('level' ,'!=',0)
             ->where('level' ,'!=',1)
+            ->where('game' ,'=',$game)
+
             ->whereNotNull('user_id')
             ->whereNotNull('created_at')
             ->whereBetween('created_at', [$queryFrom, $queryTo])
