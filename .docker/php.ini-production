@@ -1,0 +1,7 @@
+upload_max_filesize = 20M
+post_max_size = 20M
+sys_temp_dir = /tmp
+upload_tmp_dir = /tmp
+opcache.enable=1
+opcache.memory_consumption=256
+opcache.interned_strings_buffer=16
