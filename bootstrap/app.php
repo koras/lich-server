@@ -1,5 +1,7 @@
 <?php
-
+// Очистка буферов при запуске
+if (ob_get_level()) ob_end_clean();
+ob_start();
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;

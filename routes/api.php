@@ -9,8 +9,8 @@ use App\Http\Controllers\AuthController;
 
 // Sanctum маршруты
 Route::prefix('auth')->group(function () {
-    Route::post('/register', [AuthController::class, 'register']);
-    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('register', [AuthController::class, 'register']);
+    Route::post('login', [AuthController::class, 'login']);
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
@@ -47,6 +47,3 @@ Route::prefix('auth')->group(function () {
 
 Route::post('feedback', [FeedbackController::class, 'feedback']);
 Route::post('event', [EventController::class, 'event']);
-
-
-
