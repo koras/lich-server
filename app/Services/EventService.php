@@ -23,9 +23,9 @@ class EventService implements EventServiceInterface
             'event_type' => $request->event_type,
             'event_data' => $request->event_data,
             'device_info' => $request->device_info,
-            'level' => $request->level ?? '',
             'game' => $request->game ?? 'alchemy',
         ]);
+        return  $this->appEvent;
     }
 
     public function getEventAnalytics(?string $from = null, ?string $to = null,  ?string $game = 'alchemy'): array
@@ -33,10 +33,8 @@ class EventService implements EventServiceInterface
         [$queryFrom, $queryTo, $displayFrom, $displayTo] = $this->resolveRange($from, $to);
 
         $events = $this->appEvent->newQuery()
-            ->select(['user_id', 'level', 'event_type', 'created_at'])
+            ->select(['user_id',  'event_type', 'created_at'])
 
-            ->where('level' ,'!=',0)
-            ->where('level' ,'!=',1)
             ->where('game' ,'=',$game)
 
             ->whereNotNull('user_id')
@@ -53,7 +51,6 @@ class EventService implements EventServiceInterface
 
                     return [
                         $localTimestamp->format('Y-m-d H:i'),
-                        (int) $event->level,
                     ];
                 })->values()->toArray();
 
@@ -140,14 +137,12 @@ class EventService implements EventServiceInterface
 
         if ($maxLevelsByUser->isEmpty()) {
             return [
-                'levels' => [],
                 'counts' => [],
                 'percentages' => [],
             ];
         }
 
         $totalPlayers = $maxLevelsByUser->count();
-
         $distribution = $maxLevelsByUser
             ->groupBy(fn ($level) => $level)
             ->sortKeys()
@@ -155,7 +150,6 @@ class EventService implements EventServiceInterface
                 $count = $players->count();
 
                 return [
-                    'level' => (int) $level,
                     'count' => $count,
                     'percentage' => round(($count / $totalPlayers) * 100, 2),
                 ];
@@ -163,7 +157,6 @@ class EventService implements EventServiceInterface
             ->values();
 
         return [
-            'levels' => $distribution->pluck('level')->toArray(),
             'counts' => $distribution->pluck('count')->toArray(),
             'percentages' => $distribution->pluck('percentage')->toArray(),
         ];

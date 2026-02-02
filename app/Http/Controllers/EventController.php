@@ -16,6 +16,15 @@ class EventController
         return $this->eventService->event($request);
     }
 
+    public function damage(Request $request)
+    {
+      //  return $this->eventService->event($request);
+    }
+
+
+
+
+
     public function analytics(Request $request)
     {
         $rawFrom = $this->sanitizeDateInput($request->query('from'));

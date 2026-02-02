@@ -5,10 +5,8 @@ namespace App\Services;
 use App\Contracts\Models\FeedbackInterface;
 use App\Contracts\Services\DamageServiceInterface;
 
-class DamageService implements DamageServiceInterface
+class BaseService
 {
-    public function __construct(private FeedbackInterface $feedback)
-    {
 
-    }
+
 }
