@@ -213,18 +213,18 @@ class StatController extends Controller
         $user =$request->user();
 
 
-        $top10 = $this->statService->getUserRank($user->id);
+      //  $top10 = $this->statService->getUserRank($user->id);
         // Используем новый метод
      //   $top10 = $this->statService->getTop10AroundUser($userId);
-
+        $topUsers = $this->statService->getUserRank($user->id);
         // Получаем статистику пользователя отдельно
         $userStats = $this->statService->getUserStatsWithRank($user->id);
 
         return response()->json([
             'success' => true,
-            'data' => $userStats->rank,
+            'data' => $topUsers,
             'user_stats' => $userStats,
-         //   'user_rank' => $userStats ? $userStats->rank : null
+            'user_rank' => $userStats ? $userStats->rank : null
         ]);
     }
 
