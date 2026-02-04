@@ -203,10 +203,6 @@ class StatController extends Controller
      */
     public function top10Centered(Request $request)
     {
-      //  $request->validate([
-      //      'game' => 'sometimes|string|max:8',
-      //  ]);
-
         if (!auth()->check()) {
             return response()->json([
                 'success' => false,
@@ -214,20 +210,21 @@ class StatController extends Controller
             ], 401);
         }
 
-        $userId =$request->user();
-        $game = $request->get('game', 'lichdemo');
+        $user =$request->user();
 
+
+        $top10 = $this->statService->getUserRank($user->id);
         // Используем новый метод
-        $top10 = $this->statService->getTop10AroundUser($userId);
+     //   $top10 = $this->statService->getTop10AroundUser($userId);
 
         // Получаем статистику пользователя отдельно
-        $userStats = $this->statService->getUserStatsWithRank($userId);
+        $userStats = $this->statService->getUserStatsWithRank($user->id);
 
         return response()->json([
             'success' => true,
-            'data' => $top10,
+            'data' => $userStats->rank,
             'user_stats' => $userStats,
-            'user_rank' => $userStats ? $userStats->rank : null
+         //   'user_rank' => $userStats ? $userStats->rank : null
         ]);
     }
 

@@ -6,6 +6,7 @@ use App\Models\GameSessions;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
+use Illuminate\Support\Facades\Log;
 class StatService
 {
     /**
@@ -13,65 +14,88 @@ class StatService
      */
     public function getLeaderboard($limit = 10, $offset = 0)
     {
-        return GameSessions::select([
-            'game_sessions.user_id',
-            'users.name as player_name',
-            DB::raw('SUM(game_sessions.total_damage) as total_damage'),
-            DB::raw('SUM(game_sessions.total_kills) as total_kills'),
-            DB::raw('COUNT(CASE WHEN game_sessions.status = "finished" THEN 1 END) as win_count'),
-            DB::raw('COUNT(*) as total_games'),
-            DB::raw('MAX(game_sessions.updated_at) as last_played_at')
-        ])
+        // Сначала получаем ранжированных пользователей
+        $rankedQuery = DB::table('game_sessions')
+            ->select([
+                'game_sessions.user_id',
+                'users.name as player_name',
+                DB::raw('SUM(game_sessions.total_damage) as total_damage'),
+                DB::raw('SUM(game_sessions.total_kills) as total_kills'),
+                DB::raw('COUNT(CASE WHEN game_sessions.status = "finished" THEN 1 END) as win_count'),
+                DB::raw('COUNT(*) as total_games'),
+                DB::raw('MAX(game_sessions.updated_at) as last_played_at'),
+                DB::raw('ROW_NUMBER() OVER (ORDER BY SUM(total_damage) DESC, SUM(total_kills) DESC, COUNT(CASE WHEN status = "finished" THEN 1 END) DESC) as `rank`')
+            ])
             ->join('users', 'game_sessions.user_id', '=', 'users.id')
-         //   ->where('game_sessions.game', $game)
-            ->where('game_sessions.status', 'finished') // Только завершенные игры
+            ->where('game_sessions.status', 'finished')
+            ->groupBy('game_sessions.user_id', 'users.name');
+
+        // Затем применяем пагинацию
+        return DB::table(DB::raw("({$rankedQuery->toSql()}) as ranked"))
+            ->mergeBindings($rankedQuery)
+            ->select('*')
+            ->offset($offset)
+            ->limit($limit)
+            ->get();
+    }
+
+
+    /**
+     * Более простой и надежный метод с использованием подзапроса
+     */
+    public function getTopAroundUserSimple($userId)
+    {
+        // Получаем всех ранжированных пользователей
+        $allRanked = $this->getAllRankedUsers();
+
+        if ($allRanked->isEmpty()) {
+            return collect();
+        }
+
+        // Находим индекс текущего пользователя
+        $userIndex = null;
+        foreach ($allRanked as $index => $user) {
+            if ($user->user_id == $userId) {
+                $userIndex = $index;
+                break;
+            }
+        }
+
+        if ($userIndex === null) {
+            // Пользователь не найден в рейтинге
+            return $allRanked->take(5);
+        }
+
+        // Определяем границы для выборки (2 выше, сам пользователь, 2 ниже)
+        $start = max(0, $userIndex - 2);
+        $end = min(count($allRanked), $userIndex + 3); // +3 потому что slice не включает end
+
+        return $allRanked->slice($start, $end - $start)->values();
+    }
+    /**
+     * Получить всех ранжированных пользователей
+     */
+    private function getAllRankedUsers()
+    {
+        return DB::table('game_sessions')
+            ->select([
+                'game_sessions.user_id',
+                'users.name as player_name',
+                DB::raw('SUM(game_sessions.total_damage) as total_damage'),
+                DB::raw('SUM(game_sessions.total_kills) as total_kills'),
+                DB::raw('COUNT(CASE WHEN game_sessions.status = "finished" THEN 1 END) as win_count'),
+                DB::raw('COUNT(*) as total_games'),
+                DB::raw('MAX(game_sessions.updated_at) as last_played_at'),
+                DB::raw('ROW_NUMBER() OVER (ORDER BY SUM(total_damage) DESC, SUM(total_kills) DESC, COUNT(CASE WHEN status = "finished" THEN 1 END) DESC) as rank')
+            ])
+            ->join('users', 'game_sessions.user_id', '=', 'users.id')
+            ->where('game_sessions.status', 'finished')
             ->groupBy('game_sessions.user_id', 'users.name')
             ->orderBy('total_damage', 'DESC')
             ->orderBy('total_kills', 'DESC')
             ->orderBy('win_count', 'DESC')
-            ->skip($offset)
-            ->take($limit)
-            ->get()
-            ->map(function ($item, $index) use ($offset) {
-                $item->rank = $offset + $index + 1;
-                return $item;
-            });
+            ->get();
     }
-    /**
-     * Альтернативный, более простой метод
-     * Получить топ-10 с пользователем в центре
-     */
-    public function getTop10AroundUser($userId)
-    {
-        // Сначала получаем позицию пользователя
-        $userRank = $this->getUserRank($userId);
-
-        if (!$userRank) {
-            // Если пользователя нет в рейтинге, возвращаем обычный топ-10
-            return $this->getLeaderboard(10, 0);
-        }
-
-        // Определяем диапазон для выборки
-        if ($userRank <= 5) {
-            // Если пользователь в первых 5, показываем с 1 по 10
-            $offset = 0;
-            $limit = 5;
-        } else {
-            // Ставим пользователя на 6-ю позицию (индекс 5)
-            $offset = $userRank - 3;
-            $limit = 5;
-
-            // Проверяем границы
-            $totalUsers = $this->getTotalRankedUsers();
-            if ($offset + $limit > $totalUsers) {
-                $offset = max(0, $totalUsers - 10);
-            }
-        }
-
-        return $this->getLeaderboard( $limit, $offset);
-    }
-
-
     /**
      * Получить общее количество пользователей в рейтинге
      */
@@ -83,28 +107,78 @@ class StatService
     }
 
 
-    /**
-     * Получить позицию конкретного пользователя в рейтинге
-     */
-    public function getUserRank($userId)
+    public function getUserRank(int $userId)
     {
-        // Подзапрос для получения ранга пользователя
-        $rankQuery = GameSessions::select(
-            'user_id',
-            DB::raw('ROW_NUMBER() OVER (ORDER BY SUM(total_damage) DESC, SUM(total_kills) DESC, COUNT(CASE WHEN status = "finished" THEN 1 END) DESC) as rank_position')
-            )
-            ->where('status', 'finished')
-            ->groupBy('user_id');
+        $sql = "
+WITH ranked_users AS (
+    SELECT
+        gs.user_id,
+        u.name AS player_name,
+        SUM(gs.total_damage) AS total_damage,
+        SUM(gs.total_kills) AS total_kills,
+        COUNT(CASE WHEN gs.status = 'finished' THEN 1 END) AS win_count,
+        COUNT(*) AS total_games,
+        MAX(gs.updated_at) AS last_played_at,
+        ROW_NUMBER() OVER (
+            ORDER BY
+                SUM(gs.total_damage) DESC,
+                SUM(gs.total_kills) DESC,
+                COUNT(CASE WHEN gs.status = 'finished' THEN 1 END) DESC
+        ) AS user_rank
+    FROM game_sessions gs
+    JOIN users u ON gs.user_id = u.id
+    WHERE gs.status = 'finished'
+    GROUP BY gs.user_id, u.name
+),
+user_position AS (
+    SELECT user_rank FROM ranked_users WHERE user_id = ?
+),
+total_users AS (
+    SELECT COUNT(*) as total_count FROM ranked_users
+),
+rank_range AS (
+    SELECT
+        ? as target_user_id,
+        COALESCE((SELECT user_rank FROM user_position), 1) as user_rank,
+        (SELECT total_count FROM total_users) as total_count
+)
+SELECT
+    ru.*,
+    CASE WHEN ru.user_id = r.target_user_id THEN 1 ELSE 0 END AS is_current_user
+FROM ranked_users ru
+CROSS JOIN rank_range r
+WHERE ru.user_rank BETWEEN
+    CASE
+        -- Если пользователь первый или ранг не найден, показываем топ-5
+        WHEN r.user_rank = 1 OR r.user_rank IS NULL THEN 1
+        -- Если пользователь последний, показываем 5 позиций перед ним
+        WHEN r.user_rank = r.total_count THEN GREATEST(1, r.user_rank - 4)
+        -- В остальных случаях центрируем текущего пользователя
+        ELSE GREATEST(1, r.user_rank - 2)
+    END
+    AND
+    CASE
+        -- Если пользователь первый или ранг не найден, показываем первые 5
+        WHEN r.user_rank = 1 OR r.user_rank IS NULL THEN LEAST(5, r.total_count)
+        -- Если пользователь последний, показываем последние 5
+        WHEN r.user_rank = r.total_count THEN r.total_count
+        -- В остальных случаях центрируем текущего пользователя
+        ELSE LEAST(r.total_count, r.user_rank + 2)
+    END
+ORDER BY ru.user_rank
+LIMIT 5
+";
 
-        // Получаем позицию пользователя
-        $userRank = DB::table(DB::raw("({$rankQuery->toSql()}) as ranked"))
-            ->mergeBindings($rankQuery->getQuery())
-            ->select('rank_position')
-            ->where('user_id', $userId)
-            ->first();
+        $results = DB::select($sql, [$userId, $userId]);
 
-        return $userRank ? $userRank->rank_position : null;
+        foreach ($results as $row) {
+            $row->is_current_user = (bool) $row->is_current_user;
+        }
+
+        return $results;
     }
+
+
 
     /**
      * Получить полную статистику пользователя с его позицией
